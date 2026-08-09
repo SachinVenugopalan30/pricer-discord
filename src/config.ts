@@ -27,7 +27,7 @@ export function loadConfig(env: Record<string, string>): BotConfig {
   if (!duckdbPath) throw new Error("DUCKDB_PATH is required");
 
   const num = (key: string, def: number): number => {
-    const v = Number(env[key]);
+    const v = Math.floor(Number(env[key]));
     return Number.isFinite(v) && v > 0 ? v : def;
   };
 
@@ -46,8 +46,8 @@ export function loadConfig(env: Record<string, string>): BotConfig {
     ownerIds,
     pricerApiUrl: (env["PRICER_API_URL"]?.trim() || "http://127.0.0.1:8000").replace(/\/+$/, ""),
     duckdbPath,
-    snapshotDefaultCount: num("SNAPSHOT_DEFAULT_COUNT", 10),
-    historyDefaultCount: num("HISTORY_DEFAULT_COUNT", 10),
-    listingsDefaultLimit: num("LISTINGS_DEFAULT_LIMIT", 5),
+    snapshotDefaultCount: Math.min(num("SNAPSHOT_DEFAULT_COUNT", 10), SNAPSHOT_COUNT_MAX),
+    historyDefaultCount: Math.min(num("HISTORY_DEFAULT_COUNT", 10), HISTORY_COUNT_MAX),
+    listingsDefaultLimit: Math.min(num("LISTINGS_DEFAULT_LIMIT", 5), LISTINGS_LIMIT_MAX),
   };
 }

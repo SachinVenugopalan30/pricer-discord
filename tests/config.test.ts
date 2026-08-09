@@ -21,13 +21,23 @@ Deno.test("config loads full env and parses owner ids", () => {
   assertEquals(c.pricerApiUrl, "http://127.0.0.1:8000");
 });
 
-Deno.test("config throws on missing required keys", () => {
-  assertThrows(() => loadConfig({ ...base, DISCORD_TOKEN: "" }), Error, "DISCORD_TOKEN");
-  assertThrows(() => loadConfig({ ...base, DUCKDB_PATH: "" }), Error, "DUCKDB_PATH");
+Deno.test("config throws when any required key is missing", () => {
+  for (const key of ["DISCORD_TOKEN", "DISCORD_CLIENT_ID", "DISCORD_GUILD_ID", "DUCKDB_PATH"]) {
+    const rest: Record<string, string> = { ...base };
+    delete rest[key];
+    assertThrows(() => loadConfig(rest), Error, key);
+  }
 });
 
 Deno.test("config tolerates bad owner ids and strips trailing slash", () => {
   const c = loadConfig({ ...base, DISCORD_OWNER_IDS: "not-json", PRICER_API_URL: "http://127.0.0.1:8000/" });
   assertEquals(c.ownerIds.size, 0);
   assertEquals(c.pricerApiUrl, "http://127.0.0.1:8000");
+});
+
+Deno.test("config coerces non-integer counts and clamps to max", () => {
+  assertEquals(loadConfig({ ...base, SNAPSHOT_DEFAULT_COUNT: "abc" }).snapshotDefaultCount, 10);
+  assertEquals(loadConfig({ ...base, SNAPSHOT_DEFAULT_COUNT: "0" }).snapshotDefaultCount, 10);
+  assertEquals(loadConfig({ ...base, SNAPSHOT_DEFAULT_COUNT: "999" }).snapshotDefaultCount, 50);
+  assertEquals(loadConfig({ ...base, DISCORD_OWNER_IDS: "{}" }).ownerIds.size, 0);
 });
