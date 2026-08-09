@@ -100,7 +100,7 @@ export async function createAndLogin(cfg: BotConfig, db: PricerDb): Promise<{ cl
   return {
     client,
     shutdown: async () => {
-      client.destroy();
+      await client.destroy();
     },
   };
 }

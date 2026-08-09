@@ -21,8 +21,18 @@ async function main(): Promise<void> {
     await db.close();
     Deno.exit(0);
   };
-  Deno.addSignalListener("SIGINT", () => void stop("SIGINT"));
-  Deno.addSignalListener("SIGTERM", () => void stop("SIGTERM"));
+  Deno.addSignalListener("SIGINT", () => {
+    void stop("SIGINT").catch((err) => {
+      console.error(`[pricer-discord] shutdown error: ${err}`);
+      Deno.exit(1);
+    });
+  });
+  Deno.addSignalListener("SIGTERM", () => {
+    void stop("SIGTERM").catch((err) => {
+      console.error(`[pricer-discord] shutdown error: ${err}`);
+      Deno.exit(1);
+    });
+  });
 }
 
 main().catch((err) => {
