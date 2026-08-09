@@ -18,7 +18,13 @@ export function formatMetal(keys: number, metal: number): string {
   return keys > 0 ? `${keys}k + ${metal.toFixed(2)} ref` : `${metal.toFixed(2)} ref`;
 }
 
-const fmtTs = (sec: number): string => new Date(sec * 1000).toISOString().replace("T", " ").slice(5, 16);
+// Explicit UTC components (year included, no locale offsets, no fragile
+// substring slicing).
+const fmtTs = (sec: number): string => {
+  const d = new Date(sec * 1000);
+  const p = (n: number): string => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+};
 
 export function priceEmbed(item: PricedItem): EmbedData {
   const m = item.meta ?? {};
@@ -44,19 +50,44 @@ export function priceEmbed(item: PricedItem): EmbedData {
   };
 }
 
-const scrap = (keys: number, metal: number): number => Math.round(metal * 9) + keys * 0;
+// Total refined scrap for a listing. When the key price is unknown (the
+// read-only bot has no key price), keyMetalScrap is 0 and ordering is
+// metal-only — keys are not comparable without a known key value. When a key
+// price (in scrap) is supplied, keyed listings are ordered by their full
+// refined value.
+const scrap = (keys: number, metal: number, keyMetalScrap = 0): number =>
+  Math.round(metal * 9) + keys * keyMetalScrap;
 
-export function listingsEmbed(itemName: string, rows: ListingRow[], limit: number): EmbedData {
-  const sells = rows.filter((r) => r.intent === "sell").sort((a, b) => scrap(a.keys, a.metal) - scrap(b.keys, b.metal));
-  const buys = rows.filter((r) => r.intent === "buy").sort((a, b) => scrap(b.keys, b.metal) - scrap(a.keys, a.metal));
+// Discord hard-caps a field value at 1024 chars and an embed description at
+// 4096. Take lines while the accumulated value fits under `cap`, and when
+// truncated report the number of omitted lines so the renderer never silently
+// drops points.
+const budgetLines = (lines: string[], cap: number): string => {
+  const shown: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const candidate = shown.length ? `${shown.join("\n")}\n${lines[i]}` : lines[i];
+    const suffix = `… +${lines.length - shown.length} more`;
+    if (shown.length > 0 && candidate.length + suffix.length > cap) {
+      return `${shown.join("\n")}\n${suffix}`;
+    }
+    shown.push(lines[i]);
+  }
+  return shown.join("\n");
+};
+
+export function listingsEmbed(itemName: string, rows: ListingRow[], limit: number, keyMetalScrap = 0): EmbedData {
+  const sells = rows.filter((r) => r.intent === "sell")
+    .sort((a, b) => scrap(a.keys, a.metal, keyMetalScrap) - scrap(b.keys, b.metal, keyMetalScrap));
+  const buys = rows.filter((r) => r.intent === "buy")
+    .sort((a, b) => scrap(b.keys, b.metal, keyMetalScrap) - scrap(a.keys, a.metal, keyMetalScrap));
   const line = (r: ListingRow): string =>
     `\`${formatMetal(r.keys, r.metal)}\` · ${r.steamid.slice(-8)} · bumped ${fmtTs(r.bumpedAt)}`;
   const spread = sells.length > 0 && buys.length > 0
-    ? (scrap(sells[0].keys, sells[0].metal) - scrap(buys[0].keys, buys[0].metal)) / 9
+    ? (scrap(sells[0].keys, sells[0].metal, keyMetalScrap) - scrap(buys[0].keys, buys[0].metal, keyMetalScrap)) / 9
     : null;
   const fields: EmbedData["fields"] = [];
-  if (buys.length > 0) fields.push({ name: `Buy (${buys.length})`, value: buys.slice(0, limit).map(line).join("\n") || "—" });
-  if (sells.length > 0) fields.push({ name: `Sell (${sells.length})`, value: sells.slice(0, limit).map(line).join("\n") || "—" });
+  if (buys.length > 0) fields.push({ name: `Buy (${buys.length})`, value: budgetLines(buys.slice(0, limit).map(line), 1024) || "—" });
+  if (sells.length > 0) fields.push({ name: `Sell (${sells.length})`, value: budgetLines(sells.slice(0, limit).map(line), 1024) || "—" });
   fields.push({
     name: "Spread",
     value: spread === null ? "—" : `${spread.toFixed(2)} ref`,
@@ -90,7 +121,7 @@ export function historyEmbed(itemName: string, rows: PriceChangeRowDb[], count: 
   return {
     color: COLOR_BLUE,
     title: `Price changes · ${itemName}`,
-    description: lines.join("\n") || "No price changes recorded yet.",
+    description: budgetLines(lines, 4096) || "No price changes recorded yet.",
     fields: [],
   };
 }
