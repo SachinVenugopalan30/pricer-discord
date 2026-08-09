@@ -1,5 +1,5 @@
 // src/format.ts
-import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "./db.ts";
+import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "./api.ts";
 import type { PricedItem } from "./pricer.ts";
 
 export interface EmbedData {

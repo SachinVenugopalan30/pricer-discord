@@ -2,11 +2,13 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** A standalone Discord bot with four slash commands (`/price`, `/listings`, `/snapshot`, `/price-change`) that read-only-query the v3-pricer's HTTP API and DuckDB file.
+**Goal:** A standalone Discord bot with four slash commands (`/price`, `/listings`, `/snapshot`, `/price-change`) that read-only-query the v3-pricer's HTTP API.
 
-**Architecture:** Standalone Deno project at `/Users/sachin/Desktop/Codes/pricer-discord`. discord.js (npm) adapter maps interactions to pure handlers; `/price` reads the pricer's `POST /items-bulk` HTTP endpoint; the other three read the pricer's DuckDB file via a read-only connection (`access_mode: "read_only"`). Handlers + formatters are pure and unit-tested; the discord.js layer is a thin shell.
+**Architecture:** Standalone Deno project at `/Users/sachin/Desktop/Codes/pricer-discord`. discord.js (npm) adapter maps interactions to pure handlers; every command reads the pricer's HTTP API (`/items-bulk`, `/listings`, `/snapshots`, `/price-changes`). The bot never opens the pricer's DuckDB file — DuckDB file locks are exclusive, so a second process cannot read the file while the pricer runs. Handlers + formatters are pure and unit-tested; the discord.js layer is a thin shell.
 
-**Tech Stack:** Deno 2, `npm:discord.js@14.16.3`, `npm:tf2-item-format@5.10.3/static`, `npm:@duckdb/node-api@1.5.5-r.3`.
+> **Post-implementation fix:** Tasks 3 was originally a "read-only DuckDB layer" (`access_mode: "read_only"`); deployed crashes showed that concurrent access to a rw-locked DuckDB file is impossible, so the read layer was reimplemented as an HTTP client (`src/api.ts`) against read endpoints added to the pricer (`1aac66b`). Task 3 below is superseded history.
+
+**Tech Stack:** Deno 2, `npm:discord.js@14.16.3`, `npm:tf2-item-format@5.10.3/static`.
 
 **Spec:** `docs/superpowers/specs/2026-08-08-pricer-discord-design.md` (approved).
 

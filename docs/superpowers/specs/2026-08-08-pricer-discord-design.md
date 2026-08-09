@@ -12,7 +12,7 @@ A standalone Discord bot that answers read-only questions about the **v3-pricer*
 - `/snapshot` — the 6-hourly price snapshot history for an item
 - `/price-change` — the published price-change audit history for an item
 
-The bot is a **separate project** (own repo, own `deno.json`, own systemd unit). It knows the pricer only through two configuration values: the pricer's HTTP API URL and the path to the pricer's DuckDB file.
+The bot is a **separate project** (own repo, own `deno.json`, own systemd unit). It knows the pricer only through its HTTP API URL — every query (price, listings, snapshots, price history) goes over `PRICER_API_URL`. It never opens the DuckDB file: DuckDB file locks are exclusive, so a second process cannot read the file at all while the pricer holds its read-write connection.
 
 ## 2. Constraints & principles
 
@@ -32,9 +32,9 @@ discord.js client (npm, via Deno)
    ▼
 pure command handlers (testable core, no Discord types)
    ├── /price       → fetch POST {PRICER_API_URL}/items-bulk ["<sku>"]
-   └── /listings    → DuckDB (read-only) listings_snapshot
-       /snapshot    → DuckDB (read-only) snapshots
-       /price-change→ DuckDB (read-only) price_change_log
+   ├── /listings    → GET {PRICER_API_URL}/listings?name=<item>
+   ├── /snapshot    → GET {PRICER_API_URL}/snapshots?name=<item>&count=N
+   └── /price-change→ GET {PRICER_API_URL}/price-changes?name=<item>&count=N
 ```
 
 Components:
@@ -45,7 +45,7 @@ Components:
 | `src/config.ts` | Load + validate `.env` into a typed `BotConfig`; throws with a clear message on missing `DISCORD_TOKEN`/`DISCORD_GUILD_ID` | none |
 | `src/schema.ts` | `nameToSku(name): string \| null`, `skuToName(sku): string \| null` via tf2-item-format static (port of the pricer's approach; garbage input → null) | tf2-item-format |
 | `src/pricer.ts` | `fetchPrice(sku): Promise<PricedItem \| null>` — POST `/items-bulk`, returns the single DTO or null | config |
-| `src/db.ts` | Read-only DuckDB access: `openReadOnly(path)` (verified: `DuckDBInstance.create(path, { access_mode: "read_only" })`), `queryPriceHistory(item)`, `queryListings(item, limit)`, `querySnapshots(item, count)`, `queryPriceChanges(item, count)`; connection cached ~5s, **reopened automatically on failure** (the pricer checkpoints occasionally) | npm duckdb (same driver as pricer: `@duckdb/node-api` 1.5.5-r.3) |
+| `src/api.ts` | Read-only HTTP client for the pricer read API: `queryListings(item)`, `querySnapshots(item, count)`, `queryPriceChanges(item, count)` — GET `/listings`, `/snapshots`, `/price-changes` with a 5s fetch timeout; throws on non-2xx | config |
 | `src/format.ts` | Pure formatters: price DTO → embed, listing rows → embed, snapshot rows → embed, change rows → embed; metal formatting matches the pricer's (`2k + 1.55 ref` / `6.11 ref`) | none |
 | `src/handlers.ts` | Pure command handlers: resolve name/sku, call pricer/db, format, return `{ embeds }`; each returns a structured error result instead of throwing | schema, pricer, db, format |
 | `src/discord.ts` | Thin discord.js adapter: registers the 4 slash commands, applies per-command access policy, maps interactions to handlers, replies with embeds | discord.js, handlers, config |
@@ -55,9 +55,9 @@ Components:
 | Command | Arguments | Access | Data source | Output |
 |---|---|---|---|---|
 | `/price <item>` | item: name or sku (string) | **owner-only** | pricer HTTP `items-bulk` | Buy/sell (keys+metal), time, meta: buy/sell confidence, listing counts, supported-extreme flags, `sales_24h`/`sales_7d` (velocity-capped), spread %, guard actions + move pct |
-| `/price-change <item> [count]` | count default 10, clamp 1–50 | **owner-only** | DuckDB `price_change_log` | Last N changes: old→new per side, confidence, cut tags (`[UNDERCUT sell]`/`[OVERCUT buy]`), timestamps (UTC) |
-| `/listings <item> [limit]` | limit default 5, clamp 1–25 | **guild-wide** | DuckDB `listings_snapshot` | Count by side, spread (lowest sell − highest buy), top N per side: price, steamid (short form), bump age |
-| `/snapshot <item> [count]` | count default 10, clamp 1–50 | **guild-wide** | DuckDB `snapshots` | Last N points: sell/buy at taken_at, key_price_metal at each, oldest→newest |
+| `/price-change <item> [count]` | count default 10, clamp 1–50 | **owner-only** | GET `/price-changes?name=<item>` | Last N changes: old→new per side, confidence, cut tags (`[UNDERCUT sell]`/`[OVERCUT buy]`), timestamps (UTC) |
+| `/listings <item> [limit]` | limit default 5, clamp 1–25 | **guild-wide** | GET `/listings?name=<item>` | Count by side, spread (lowest sell − highest buy), top N per side: price, steamid (short form), bump age |
+| `/snapshot <item> [count]` | count default 10, clamp 1–50 | **guild-wide** | GET `/snapshots?name=<item>&count=N` | Last N points: sell/buy at taken_at, key_price_metal at each, oldest→newest |
 
 Input resolution: try `skuToName` first if the string parses as an SKU (`^\\d+(;\\d+)?(;.*)?$` shape), else `nameToSku`; both fail → error embed "Item not found".
 
@@ -70,14 +70,15 @@ Input resolution: try `skuToName` first if the string parses as an SKU (`^\\d+(;
 - HTTP failure / non-200 → error embed with the status.
 - DTO shape consumed: `{ success, name, sku, buy: {keys, metal}, sell: {keys, metal}, time, meta }`.
 
-### DuckDB read-only
+### `/listings`, `/snapshot`, `/price-change` via HTTP
 
-- Open per command with a cached connection; `access_mode: "read_only"` verified to work while the pricer holds the file read-write.
-- SQL:
-  - `listings`: `SELECT item_name, steamid, intent, keys, metal, listed_at, bumped_at FROM listings_snapshot WHERE item_name = $1 ORDER BY intent, metal*9 + keys*? DESC LIMIT ?` — per-side top N computed in the handler (order by scrap value within side).
-  - `snapshots`: `SELECT taken_at, buy_keys, buy_metal, sell_keys, sell_metal, key_price_metal FROM snapshots WHERE name = $1 ORDER BY taken_at DESC LIMIT $2` (newest first; handler reverses for oldest→newest display).
-  - `price_change_log`: `SELECT * FROM price_change_log WHERE item_name = $1 ORDER BY timestamp DESC LIMIT $2`.
-- BigInt columns (`COUNT`, `timestamp`-adjacent) are converted with `Number()` in the query layer — never surfaced raw.
+The pricer owns the DuckDB file exclusively (DuckDB file locks are exclusive), so reads go through its local API:
+
+- `GET {PRICER_API_URL}/listings?name=<item>` → `{ listings: [{ item_name, steamid, intent, keys, metal, listed_at, bumped_at }] }` — live listings from the pricer's memory store.
+- `GET {PRICER_API_URL}/snapshots?name=<item>&count=N` → `{ snapshots: [{ taken_at, buy_keys, buy_metal, sell_keys, sell_metal, key_price_metal }] }` newly-first; pricer clamps `count` to 1–50.
+- `GET {PRICER_API_URL}/price-changes?name=<item>&count=N` → `{ changes: [<PriceChangeRow>] }` newest-first; same clamp.
+- BigInt columns are converted with `Number()` in the pricer's query layer — never surfaced raw.
+- HTTP failure / non-200 → error embed with the status.
 
 ## 6. Access policy
 
@@ -89,7 +90,7 @@ Input resolution: try `skuToName` first if the string parses as an SKU (`^\\d+(;
 ## 7. Error handling
 
 - Every handler returns `{ ok: true, embeds } | { ok: false, message }`; the adapter converts failures to a red embed with the message.
-- DB open failure → one reopen attempt, then error embed "database unavailable".
+- Pricer API failure → error embed "Pricer API error: …".
 - Schema miss → "Item not found".
 - No rows (listings/snapshots/history) → informational embed "no data yet", not an error.
 
@@ -102,7 +103,6 @@ Input resolution: try `skuToName` first if the string parses as an SKU (`^\\d+(;
 | `DISCORD_GUILD_ID` | yes | — |
 | `DISCORD_OWNER_IDS` | yes (JSON array; can be `[]`) | — |
 | `PRICER_API_URL` | no | `http://127.0.0.1:8000` |
-| `DUCKDB_PATH` | yes | — |
 | `SNAPSHOT_DEFAULT_COUNT` | no | `10` |
 | `HISTORY_DEFAULT_COUNT` | no | `10` |
 | `LISTINGS_DEFAULT_LIMIT` | no | `5` |
@@ -112,7 +112,7 @@ Count clamps are constants in code (snapshot/history 1–50, listings 1–25) re
 ## 9. Testing
 
 - **Unit (pure, no Discord/network):** schema resolver (valid sku, valid name, garbage); formatters against fixture DTOs/rows (assert exact embed field values incl. metal formatting); handlers with injected fake pricer/db.
-- **Query layer:** real DuckDB against a temp file seeded like the pricer's tests; assert row→object mapping, bigint conversion, empty results.
+- **Query layer:** HTTP client against the pricer's read endpoints `(/listings, /snapshots, /price-changes)` served by an in-process fake; assert row→object mapping, count clamps, empty results. (No DuckDB access: the pricer owns the file exclusively — see Deployment.)
 - **Integration:** `/price` handler against an ephemeral in-process HTTP server serving the `items-bulk` contract (fixture DTO); no real network.
 - discord.js adapter is a thin shell — verified by `deno task check` + manual smoke with the real token.
 
@@ -128,4 +128,4 @@ Count clamps are constants in code (snapshot/history 1–50, listings 1–25) re
 - No write commands (no price updates, no listing edits, no repricing).
 - No `/top`, no market overview, no raw-SQL passthrough.
 - No cross-guild management (single guild).
-- No interaction with the pricer beyond the two config-pointed paths.
+- No interaction with the pricer beyond its HTTP API (`PRICER_API_URL`).

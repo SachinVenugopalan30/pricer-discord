@@ -7,7 +7,6 @@ const base = {
   DISCORD_TOKEN: "tok",
   DISCORD_CLIENT_ID: "123",
   DISCORD_GUILD_ID: "456",
-  DUCKDB_PATH: "/tmp/pricer.duckdb",
 };
 
 Deno.test("config loads full env and parses owner ids", () => {
@@ -22,7 +21,7 @@ Deno.test("config loads full env and parses owner ids", () => {
 });
 
 Deno.test("config throws when any required key is missing", () => {
-  for (const key of ["DISCORD_TOKEN", "DISCORD_CLIENT_ID", "DISCORD_GUILD_ID", "DUCKDB_PATH"]) {
+  for (const key of ["DISCORD_TOKEN", "DISCORD_CLIENT_ID", "DISCORD_GUILD_ID"]) {
     const rest: Record<string, string> = { ...base };
     delete rest[key];
     assertThrows(() => loadConfig(rest), Error, key);

@@ -2,7 +2,6 @@
   "imports": {
     "tf2-item-format/static": "npm:tf2-item-format@5.10.3/static",
     "tf2-static-schema": "npm:tf2-static-schema@1.106.0",
-    "duckdb": "npm:@duckdb/node-api@1.5.5-r.3",
     "discord.js": "npm:discord.js@14.16.3"
   },
   "tasks": {

@@ -5,7 +5,6 @@
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@std/internal@^1.0.14": "1.0.14",
     "jsr:@std/path@*": "1.1.6",
-    "npm:@duckdb/node-api@1.5.5-r.3": "1.5.5-r.3",
     "npm:discord.js@14.16.3": "14.16.3",
     "npm:tf2-item-format@5.10.3": "5.10.3",
     "npm:tf2-static-schema@1.106.0": "1.106.0"
@@ -90,68 +89,6 @@
         "discord-api-types@0.37.83",
         "tslib",
         "ws"
-      ]
-    },
-    "@duckdb/node-api@1.5.5-r.3": {
-      "integrity": "sha512-qOwoSj8eBW+mNyAvTOOWjnii6jwrLkQFbEC/TyYGZjYCAQzu1r1X6UWVo+23sgtGGNHxmJLHE0ms5QtlQf2W3Q==",
-      "dependencies": [
-        "@duckdb/node-bindings"
-      ]
-    },
-    "@duckdb/node-bindings-darwin-arm64@1.5.5-r.3": {
-      "integrity": "sha512-bqnjnI2U/aUOcB25smNRwxF1/47HxHz78a8F9ghTHvEl+CeEMEr1lp+sPmjuS/1EybAYsaWJro6zFLd+O5qNQg==",
-      "os": ["darwin"],
-      "cpu": ["arm64"]
-    },
-    "@duckdb/node-bindings-darwin-x64@1.5.5-r.3": {
-      "integrity": "sha512-8QEA0tuW5EWPg7kQbyWka6kGu+j7wZuvUAkibdJgODtxz4axJGMR5oM13lb6m/HedvsU3ch2lkvhIhwv6aWqsw==",
-      "os": ["darwin"],
-      "cpu": ["x64"]
-    },
-    "@duckdb/node-bindings-linux-arm64-musl@1.5.5-r.3": {
-      "integrity": "sha512-qETa9eqdZQNNn1QFfW+FI91HM5kVm+tN4cfqBPu1FgRTatd0oG8KPOfl6NlpuKhQQM5TcWDxI3P57JPXbzjsEQ==",
-      "os": ["linux"],
-      "cpu": ["arm64"]
-    },
-    "@duckdb/node-bindings-linux-arm64@1.5.5-r.3": {
-      "integrity": "sha512-27y+0xn4ad6mirnu3faZUE2UQhvpPTpi/o9tm9cGxi7QvuvhfD5rvo0D3RnhreHTjiYB4RRB5ZqPMRErqOaTlg==",
-      "os": ["linux"],
-      "cpu": ["arm64"]
-    },
-    "@duckdb/node-bindings-linux-x64-musl@1.5.5-r.3": {
-      "integrity": "sha512-+9cThIhSC1inv6MVVgL37k4lRk56uo7TK2MLNwn1xe7mDVOh8SsjZbHLd/IZ0cWJn77lX7/6G3Qz3mU5k4O2PA==",
-      "os": ["linux"],
-      "cpu": ["x64"]
-    },
-    "@duckdb/node-bindings-linux-x64@1.5.5-r.3": {
-      "integrity": "sha512-+n/rmU0o3Km5MEBJnjteud8f5JEhcSPxTdcyxNERL6H3pZw1vQX3ysI1axP8Mx0Mw7XrVv9+pC5VH+9ERD3LQg==",
-      "os": ["linux"],
-      "cpu": ["x64"]
-    },
-    "@duckdb/node-bindings-win32-arm64@1.5.5-r.3": {
-      "integrity": "sha512-/9Ji9xKtzar7MM21DJMZfuizOXjdar+JtOez6o3ue7cKt0AUpjLjqbAjQ0sE/pkqMbByv9TEiVkTi1b3VYm1dw==",
-      "os": ["win32"],
-      "cpu": ["arm64"]
-    },
-    "@duckdb/node-bindings-win32-x64@1.5.5-r.3": {
-      "integrity": "sha512-NTODIfgfKARm86kOgSW5CvFElE3J+3X0Y0+3Y40P3biO4wrg4FBGtNSCaVyKuWe+CBkA5PODjgIo3w07hu5qrQ==",
-      "os": ["win32"],
-      "cpu": ["x64"]
-    },
-    "@duckdb/node-bindings@1.5.5-r.3": {
-      "integrity": "sha512-I5basCuPs0OrNHu2cDLFrIErp6Rr9J7wR5awVbvCmFQdOCpi+v+lmQy6KZ2dH8Z7hsqwmAMHk/QJ0s5cvW0qnw==",
-      "dependencies": [
-        "detect-libc"
-      ],
-      "optionalDependencies": [
-        "@duckdb/node-bindings-darwin-arm64",
-        "@duckdb/node-bindings-darwin-x64",
-        "@duckdb/node-bindings-linux-arm64",
-        "@duckdb/node-bindings-linux-arm64-musl",
-        "@duckdb/node-bindings-linux-x64",
-        "@duckdb/node-bindings-linux-x64-musl",
-        "@duckdb/node-bindings-win32-arm64",
-        "@duckdb/node-bindings-win32-x64"
       ]
     },
     "@sapphire/async-queue@1.5.5": {
@@ -254,9 +191,6 @@
     },
     "delayed-stream@1.0.0": {
       "integrity": "sha512-ZySD7Nf91aLB0RxL4KGrKHBXl7Eds1DAmEdcoVawXnLD7SDhpNgtuII2aAkg7a7QS41jxPSZ17p4VdGnMHk3MQ=="
-    },
-    "detect-libc@2.1.2": {
-      "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="
     },
     "discord-api-types@0.37.100": {
       "integrity": "sha512-a8zvUI0GYYwDtScfRd/TtaNBDTXwP5DiDVX7K5OmE+DRT57gBqKnwtOC5Ol8z0mRW8KQfETIgiB8U0YZ9NXiCA=="
@@ -547,7 +481,6 @@
   },
   "workspace": {
     "dependencies": [
-      "npm:@duckdb/node-api@1.5.5-r.3",
       "npm:discord.js@14.16.3",
       "npm:tf2-item-format@5.10.3",
       "npm:tf2-static-schema@1.106.0"

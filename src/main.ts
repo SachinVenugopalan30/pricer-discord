@@ -1,24 +1,23 @@
 // src/main.ts
 import { loadConfig } from "./config.ts";
-import { PricerDb } from "./db.ts";
+import { PricerApi } from "./api.ts";
 import { createAndLogin, registerCommands } from "./discord.ts";
 
 const logger = (msg: string): void => console.log(`[pricer-discord] ${new Date().toISOString()} ${msg}`);
 
 async function main(): Promise<void> {
   const cfg = loadConfig(Deno.env.toObject());
-  const db = new PricerDb(cfg.duckdbPath);
+  const api = new PricerApi(cfg.pricerApiUrl);
 
   await registerCommands(cfg);
   logger("slash commands registered");
 
-  const { shutdown } = await createAndLogin(cfg, db);
+  const { shutdown } = await createAndLogin(cfg, api);
   logger("logged in");
 
   const stop = async (signal: string): Promise<void> => {
     logger(`received ${signal}, shutting down`);
     await shutdown();
-    await db.close();
     Deno.exit(0);
   };
   Deno.addSignalListener("SIGINT", () => {

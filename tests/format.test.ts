@@ -1,7 +1,7 @@
 // tests/format.test.ts
 import { assertEquals } from "jsr:@std/assert/equals";
 import { errorEmbed, formatMetal, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, snapshotsEmbed } from "../src/format.ts";
-import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "../src/db.ts";
+import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "../src/api.ts";
 import type { PricedItem } from "../src/pricer.ts";
 
 Deno.test("formatMetal keys+metal form", () => {

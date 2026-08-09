@@ -1,7 +1,7 @@
 // src/handlers.ts
 import type { BotConfig } from "./config.ts";
 import { HISTORY_COUNT_MAX, LISTINGS_LIMIT_MAX, SNAPSHOT_COUNT_MAX } from "./config.ts";
-import type { PricerDb } from "./db.ts";
+import type { PricerApi } from "./api.ts";
 import { historyEmbed, infoEmbed, listingsEmbed, priceEmbed, snapshotsEmbed, type EmbedData } from "./format.ts";
 import { fetchPrice } from "./pricer.ts";
 import { isSkuLike, nameToSku, skuToName } from "./schema.ts";
@@ -57,7 +57,7 @@ export async function handlePrice(cfg: BotConfig, itemInput: string): Promise<Ha
 
 export async function handleListings(
   cfg: BotConfig,
-  db: PricerDb,
+  api: PricerApi,
   itemInput: string,
   limitRaw: number | null | undefined,
 ): Promise<HandlerResult> {
@@ -66,17 +66,17 @@ export async function handleListings(
   const itemName = skuToName(sku) ?? itemInput;
   const limit = clamp(limitRaw, cfg.listingsDefaultLimit, LISTINGS_LIMIT_MAX);
   try {
-    const rows = await db.queryListings(itemName);
+    const rows = await api.queryListings(itemName);
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Listings · ${itemName}`, "No listings in the current snapshot.")] };
     return { ok: true, embeds: [listingsEmbed(itemName, rows, limit, await getKeyScrap(cfg))] };
   } catch (e) {
-    return { ok: false, message: `Database error: ${(e as Error).message}` };
+    return { ok: false, message: `Pricer API error: ${(e as Error).message}` };
   }
 }
 
 export async function handleSnapshots(
   cfg: BotConfig,
-  db: PricerDb,
+  api: PricerApi,
   itemInput: string,
   countRaw: number | null | undefined,
 ): Promise<HandlerResult> {
@@ -85,17 +85,17 @@ export async function handleSnapshots(
   const itemName = skuToName(sku) ?? itemInput;
   const count = clamp(countRaw, cfg.snapshotDefaultCount, SNAPSHOT_COUNT_MAX);
   try {
-    const rows = await db.querySnapshots(itemName, count);
+    const rows = await api.querySnapshots(itemName, count);
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Snapshots · ${itemName}`, "No snapshots recorded yet (only pricelist items get snapshots).")] };
     return { ok: true, embeds: [snapshotsEmbed(itemName, rows, count)] };
   } catch (e) {
-    return { ok: false, message: `Database error: ${(e as Error).message}` };
+    return { ok: false, message: `Pricer API error: ${(e as Error).message}` };
   }
 }
 
 export async function handlePriceChanges(
   cfg: BotConfig,
-  db: PricerDb,
+  api: PricerApi,
   itemInput: string,
   countRaw: number | null | undefined,
 ): Promise<HandlerResult> {
@@ -104,10 +104,10 @@ export async function handlePriceChanges(
   const itemName = skuToName(sku) ?? itemInput;
   const count = clamp(countRaw, cfg.historyDefaultCount, HISTORY_COUNT_MAX);
   try {
-    const rows = await db.queryPriceChanges(itemName, count);
+    const rows = await api.queryPriceChanges(itemName, count);
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Price changes · ${itemName}`, "No price changes recorded yet.")] };
     return { ok: true, embeds: [historyEmbed(itemName, rows, count)] };
   } catch (e) {
-    return { ok: false, message: `Database error: ${(e as Error).message}` };
+    return { ok: false, message: `Pricer API error: ${(e as Error).message}` };
   }
 }

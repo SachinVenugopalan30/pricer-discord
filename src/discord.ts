@@ -17,7 +17,7 @@ import {
   handleSnapshots,
   type HandlerResult,
 } from "./handlers.ts";
-import type { PricerDb } from "./db.ts";
+import type { PricerApi } from "./api.ts";
 
 const OWNER_ONLY: Record<string, true> = { "price": true, "price-change": true };
 
@@ -59,7 +59,7 @@ export async function registerCommands(cfg: BotConfig): Promise<void> {
   });
 }
 
-export async function createAndLogin(cfg: BotConfig, db: PricerDb): Promise<{ client: Client; shutdown(): Promise<void> }> {
+export async function createAndLogin(cfg: BotConfig, api: PricerApi): Promise<{ client: Client; shutdown(): Promise<void> }> {
   const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
   client.on(Events.InteractionCreate, async (interaction) => {
@@ -81,9 +81,9 @@ export async function createAndLogin(cfg: BotConfig, db: PricerDb): Promise<{ cl
       const limit = opts.getInteger("limit");
       const result: HandlerResult =
         name === "price" ? await handlePrice(cfg, item)
-        : name === "price-change" ? await handlePriceChanges(cfg, db, item, count)
-        : name === "listings" ? await handleListings(cfg, db, item, limit)
-        : name === "snapshot" ? await handleSnapshots(cfg, db, item, count)
+        : name === "price-change" ? await handlePriceChanges(cfg, api, item, count)
+        : name === "listings" ? await handleListings(cfg, api, item, limit)
+        : name === "snapshot" ? await handleSnapshots(cfg, api, item, count)
         : { ok: false, message: "Unknown command" };
       const payload = result.ok
         ? { embeds: result.embeds.map((e) => new EmbedBuilder(e)) }
