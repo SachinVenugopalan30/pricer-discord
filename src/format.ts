@@ -1,0 +1,104 @@
+// src/format.ts
+import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "./db.ts";
+import type { PricedItem } from "./pricer.ts";
+
+export interface EmbedData {
+  color: number;
+  title: string;
+  description?: string;
+  fields: Array<{ name: string; value: string; inline?: boolean }>;
+  footer?: { text: string };
+}
+
+const COLOR_GREEN = 0x57f287;
+const COLOR_RED = 0xed4245;
+const COLOR_BLUE = 0x5865f2;
+
+export function formatMetal(keys: number, metal: number): string {
+  return keys > 0 ? `${keys}k + ${metal.toFixed(2)} ref` : `${metal.toFixed(2)} ref`;
+}
+
+const fmtTs = (sec: number): string => new Date(sec * 1000).toISOString().replace("T", " ").slice(5, 16);
+
+export function priceEmbed(item: PricedItem): EmbedData {
+  const m = item.meta ?? {};
+  const num = (k: string): number => (typeof m[k] === "number" ? (m[k] as number) : 0);
+  const str = (k: string): string => (typeof m[k] === "string" ? (m[k] as string) : "");
+  const pct = (k: string): string => (typeof m[k] === "number" ? `${((m[k] as number) * 100).toFixed(1)}%` : "—");
+  const fields: EmbedData["fields"] = [
+    { name: "Buy", value: formatMetal(item.buy.keys, item.buy.metal), inline: true },
+    { name: "Sell", value: formatMetal(item.sell.keys, item.sell.metal), inline: true },
+    { name: "Spread", value: pct("spread_pct"), inline: true },
+    { name: "Buy confidence", value: num("buy_confidence").toFixed(2), inline: true },
+    { name: "Sell confidence", value: num("sell_confidence").toFixed(2), inline: true },
+    { name: "Listings", value: `B:${num("buy_listing_count")} / S:${num("sell_listing_count")}`, inline: true },
+    { name: "Sales (24h/7d)", value: `${num("sales_24h")} / ${num("sales_7d")}`, inline: true },
+    { name: "Guard", value: `${str("guard_buy_action")} / ${str("guard_sell_action")}`, inline: true },
+  ];
+  return {
+    color: COLOR_GREEN,
+    title: `${item.name} (${item.sku})`,
+    description: `Published ${fmtTs(item.time)} UTC`,
+    fields,
+    footer: { text: "v3-pricer · read-only" },
+  };
+}
+
+const scrap = (keys: number, metal: number): number => Math.round(metal * 9) + keys * 0;
+
+export function listingsEmbed(itemName: string, rows: ListingRow[], limit: number): EmbedData {
+  const sells = rows.filter((r) => r.intent === "sell").sort((a, b) => scrap(a.keys, a.metal) - scrap(b.keys, b.metal));
+  const buys = rows.filter((r) => r.intent === "buy").sort((a, b) => scrap(b.keys, b.metal) - scrap(a.keys, a.metal));
+  const line = (r: ListingRow): string =>
+    `\`${formatMetal(r.keys, r.metal)}\` · ${r.steamid.slice(-8)} · bumped ${fmtTs(r.bumpedAt)}`;
+  const spread = sells.length > 0 && buys.length > 0
+    ? (scrap(sells[0].keys, sells[0].metal) - scrap(buys[0].keys, buys[0].metal)) / 9
+    : null;
+  const fields: EmbedData["fields"] = [];
+  if (buys.length > 0) fields.push({ name: `Buy (${buys.length})`, value: buys.slice(0, limit).map(line).join("\n") || "—" });
+  if (sells.length > 0) fields.push({ name: `Sell (${sells.length})`, value: sells.slice(0, limit).map(line).join("\n") || "—" });
+  fields.push({
+    name: "Spread",
+    value: spread === null ? "—" : `${spread.toFixed(2)} ref`,
+  });
+  return { color: COLOR_BLUE, title: `Listings · ${itemName}`, fields };
+}
+
+export function snapshotsEmbed(itemName: string, rows: SnapshotRowDb[], count: number): EmbedData {
+  const shown = [...rows].reverse().slice(-count);
+  const lines = shown.map(
+    (r) => `\`${fmtTs(r.takenAt)}\` · sell ${formatMetal(r.sellKeys, r.sellMetal)} · buy ${formatMetal(r.buyKeys, r.buyMetal)} · key ${r.keyPriceMetal.toFixed(2)} ref`,
+  );
+  return {
+    color: COLOR_BLUE,
+    title: `Snapshots · ${itemName}`,
+    description: lines.join("\n") || "No snapshots yet.",
+    fields: [],
+  };
+}
+
+export function historyEmbed(itemName: string, rows: PriceChangeRowDb[], count: number): EmbedData {
+  const shown = rows.slice(0, count);
+  const tags = (r: PriceChangeRowDb): string =>
+    [r.buyWasCut ? "[OVERCUT buy]" : null, r.sellWasCut ? "[UNDERCUT sell]" : null].filter(Boolean).join(" ");
+  const lines = shown.map((r) => {
+    const sell = `${formatMetal(r.oldSellKeys, r.oldSellMetal)} → ${formatMetal(r.newSellKeys, r.newSellMetal)} (${r.sellConfidence.toFixed(2)})`;
+    const buy = `${formatMetal(r.oldBuyKeys, r.oldBuyMetal)} → ${formatMetal(r.newBuyKeys, r.newBuyMetal)} (${r.buyConfidence.toFixed(2)})`;
+    const tag = tags(r);
+    return `\`${fmtTs(r.timestamp)}\` sell ${sell} · buy ${buy}${tag ? ` · ${tag}` : ""}`;
+  });
+  return {
+    color: COLOR_BLUE,
+    title: `Price changes · ${itemName}`,
+    description: lines.join("\n") || "No price changes recorded yet.",
+    fields: [],
+  };
+}
+
+export function errorEmbed(message: string): EmbedData {
+  return { color: COLOR_RED, title: "Error", description: message, fields: [] };
+}
+
+export function infoEmbed(title: string, message: string): EmbedData {
+  return { color: COLOR_BLUE, title, description: message, fields: [] };
+}
