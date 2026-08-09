@@ -14,7 +14,7 @@ Deno.test("priceEmbed breaks the DTO into fields", () => {
     name: "Mann Co. Cap", sku: "261;6",
     buy: { keys: 1, metal: 5.55 }, sell: { keys: 2, metal: 0 },
     time: 1786237187,
-    meta: { buy_confidence: 0.9, sell_confidence: 0.8, buy_listing_count: 4, sell_listing_count: 6, sales_24h: 30, sales_7d: 210, spread_pct: 0.09, guard_buy_action: "pass", guard_sell_action: "pass" },
+    meta: { buy_confidence: 0.9, sell_confidence: 0.8, buy_listing_count: 4, sell_listing_count: 6, sales_24h: 30, sales_7d: 210, spread_pct: 0.09, guard_buy_action: "pass", guard_sell_action: "pass", buy_supported_extreme: true, sell_supported_extreme: true, guard_buy_move_pct: 0.01, guard_sell_move_pct: 0.02 },
   };
   const e = priceEmbed(item);
   assertEquals(e.title, "Mann Co. Cap (261;6)");
@@ -22,6 +22,10 @@ Deno.test("priceEmbed breaks the DTO into fields", () => {
   assertEquals(buyField?.value, "1k + 5.55 ref");
   const sellField = e.fields.find((f) => f.name === "Sell");
   assertEquals(sellField?.value, "2k + 0.00 ref");
+  const supportField = e.fields.find((f) => f.name === "Support");
+  assertEquals(supportField?.value, "B:yes / S:yes");
+  const guardMove = e.fields.find((f) => f.name === "Guard move");
+  assertEquals(guardMove?.value, "buy +1.0% / sell +2.0%");
 });
 
 Deno.test("listingsEmbed shows counts and per-side top rows", () => {
@@ -126,12 +130,24 @@ Deno.test("historyEmbed caps description to Discord's 4096-char limit", () => {
       oldBuyKeys: 0, oldBuyMetal: 0.55, newBuyKeys: 1, newBuyMetal: 5.55,
       oldSellKeys: 1, oldSellMetal: 1.55, newSellKeys: 1, newSellMetal: 1.33,
       buyConfidence: 0.9, sellConfidence: 0.85, buyWasCut: false, sellWasCut: true,
-      timestamp: 1786237187 + i * 60,
+      timestamp: 1786237187,
     });
   }
   const e = historyEmbed("X", rows, 50);
   assertEquals((e.description ?? "").length <= 4096, true);
   assertEquals((e.description ?? "").includes("… +"), true, "history truncated with +N more");
+});
+
+Deno.test("snapshotsEmbed caps description to Discord's 4096-char limit", () => {
+  const rows: SnapshotRowDb[] = [];
+  for (let i = 0; i < 60; i += 1) {
+    // Multi-digit key counts lengthen each line so 50 shown rows exceed the
+    // 4096 description cap and the truncation path is actually exercised.
+    rows.push({ takenAt: 1786237187 + i, buyKeys: 123456, buyMetal: 0.55, sellKeys: 123456, sellMetal: 1.33, keyPriceMetal: 6 });
+  }
+  const e = snapshotsEmbed("X", rows, 50);
+  assertEquals((e.description ?? "").length <= 4096, true);
+  assertEquals((e.description ?? "").includes("… +"), true, "snapshots truncated with +N more");
 });
 
 Deno.test("infoEmbed is blue with title and message", () => {

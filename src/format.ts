@@ -31,6 +31,14 @@ export function priceEmbed(item: PricedItem): EmbedData {
   const num = (k: string): number => (typeof m[k] === "number" ? (m[k] as number) : 0);
   const str = (k: string): string => (typeof m[k] === "string" ? (m[k] as string) : "");
   const pct = (k: string): string => (typeof m[k] === "number" ? `${((m[k] as number) * 100).toFixed(1)}%` : "—");
+  // Supported-extreme flags in the meta block are always present booleans.
+  const yesno = (k: string): string => (m[k] === true ? "yes" : "no");
+  // Guard move % is null when the guard was not consulted; otherwise signed.
+  const sign = (k: string): string => {
+    const v = m[k];
+    if (typeof v !== "number" || Number.isNaN(v)) return "—";
+    return `${v >= 0 ? "+" : "-"}${(Math.abs(v) * 100).toFixed(1)}%`;
+  };
   const fields: EmbedData["fields"] = [
     { name: "Buy", value: formatMetal(item.buy.keys, item.buy.metal), inline: true },
     { name: "Sell", value: formatMetal(item.sell.keys, item.sell.metal), inline: true },
@@ -40,6 +48,8 @@ export function priceEmbed(item: PricedItem): EmbedData {
     { name: "Listings", value: `B:${num("buy_listing_count")} / S:${num("sell_listing_count")}`, inline: true },
     { name: "Sales (24h/7d)", value: `${num("sales_24h")} / ${num("sales_7d")}`, inline: true },
     { name: "Guard", value: `${str("guard_buy_action")} / ${str("guard_sell_action")}`, inline: true },
+    { name: "Support", value: `B:${yesno("buy_supported_extreme")} / S:${yesno("sell_supported_extreme")}`, inline: true },
+    { name: "Guard move", value: `buy ${sign("guard_buy_move_pct")} / sell ${sign("guard_sell_move_pct")}`, inline: true },
   ];
   return {
     color: COLOR_GREEN,
@@ -103,7 +113,7 @@ export function snapshotsEmbed(itemName: string, rows: SnapshotRowDb[], count: n
   return {
     color: COLOR_BLUE,
     title: `Snapshots · ${itemName}`,
-    description: lines.join("\n") || "No snapshots yet.",
+    description: budgetLines(lines, 4096) || "No snapshots yet.",
     fields: [],
   };
 }

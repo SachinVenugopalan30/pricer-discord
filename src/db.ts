@@ -45,6 +45,7 @@ export class PricerDb {
   #path: string;
   #instance: DuckDBInstance | null = null;
   #conn: DuckDBConnection | null = null;
+  #connecting: Promise<DuckDBConnection> | null = null;
 
   constructor(path: string) {
     this.#path = path;
@@ -52,9 +53,20 @@ export class PricerDb {
 
   async #connect(): Promise<DuckDBConnection> {
     if (this.#conn) return this.#conn;
-    this.#instance = await DuckDBInstance.create(this.#path, { access_mode: "read_only" });
-    this.#conn = await this.#instance.connect();
-    return this.#conn;
+    // Serialize concurrent callers: a shared #connecting promise means a burst
+    // of queries (e.g. many commands at once) opens only one instance/conn.
+    // On failure the finally clears it so the next caller retries.
+    if (this.#connecting) return this.#connecting;
+    this.#connecting = DuckDBInstance.create(this.#path, { access_mode: "read_only" })
+      .then(async (i) => {
+        this.#instance = i;
+        this.#conn = await i.connect();
+        return this.#conn;
+      })
+      .finally(() => {
+        this.#connecting = null;
+      });
+    return this.#connecting;
   }
 
   async #run<T>(conn: DuckDBConnection, sql: string, params: DuckDBValue[]): Promise<T[]> {

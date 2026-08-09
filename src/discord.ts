@@ -73,6 +73,9 @@ export async function createAndLogin(cfg: BotConfig, db: PricerDb): Promise<{ cl
         return;
       }
       const opts = interaction.options;
+      // Slow handlers (db reads, HTTP) can exceed Discord's 3s window for an
+      // initial reply; defer right away and fulfill with editReply.
+      await interaction.deferReply({ ephemeral: true });
       const item = opts.getString("item") ?? "";
       const count = opts.getInteger("count");
       const limit = opts.getInteger("limit");
@@ -83,10 +86,10 @@ export async function createAndLogin(cfg: BotConfig, db: PricerDb): Promise<{ cl
         : name === "snapshot" ? await handleSnapshots(cfg, db, item, count)
         : { ok: false, message: "Unknown command" };
       const payload = result.ok
-        ? { embeds: result.embeds.map((e) => new EmbedBuilder(e)), ephemeral: true }
-        : { embeds: [new EmbedBuilder(errorEmbed(result.message))], ephemeral: true };
-      const reply = interaction.reply(payload) as Promise<unknown>;
-      reply.catch((err: unknown) => console.error(`discord: reply failed for ${name}:`, err));
+        ? { embeds: result.embeds.map((e) => new EmbedBuilder(e)) }
+        : { embeds: [new EmbedBuilder(errorEmbed(result.message))] };
+      const reply = interaction.editReply(payload) as Promise<unknown>;
+      reply.catch((err: unknown) => console.error(`discord: editReply failed for ${name}:`, err));
       await reply;
     } catch (err) {
       console.error(`discord: interaction handler error for ${name}:`, err);
