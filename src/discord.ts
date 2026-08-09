@@ -21,6 +21,16 @@ import type { PricerDb } from "./db.ts";
 
 const OWNER_ONLY: Record<string, true> = { "price": true, "price-change": true };
 
+/** True when the command is restricted to the configured owners. */
+export function isOwnerCommand(name: string): boolean {
+  return OWNER_ONLY[name] === true;
+}
+
+// Caller contract: registerCommands performs a full-replace guild PUT and is
+// idempotent (safe to re-run), but it can throw on a transient network/Discord
+// failure. The caller (main.ts) catches such failures and exits non-zero; the
+// service manager's Restart=on-failure policy is the recovery mechanism — there
+// is deliberately no retry loop here.
 export async function registerCommands(cfg: BotConfig): Promise<void> {
   const rest = new REST({ version: "10" }).setToken(cfg.discordToken);
   const commands = [
@@ -55,26 +65,36 @@ export async function createAndLogin(cfg: BotConfig, db: PricerDb): Promise<{ cl
   client.on(Events.InteractionCreate, async (interaction) => {
     if (!interaction.isChatInputCommand()) return;
     const name = interaction.commandName;
-    if (OWNER_ONLY[name] && !cfg.ownerIds.has(interaction.user.id)) {
-      await interaction.reply({ content: "No permission — this command is owner-only.", ephemeral: true });
-      return;
-    }
-    const opts = interaction.options;
-    const item = opts.getString("item") ?? "";
-    const count = opts.getInteger("count");
-    const limit = opts.getInteger("limit");
-    const result: HandlerResult =
-      name === "price" ? await handlePrice(cfg, item)
-      : name === "price-change" ? await handlePriceChanges(cfg, db, item, count)
-      : name === "listings" ? await handleListings(cfg, db, item, limit)
-      : name === "snapshot" ? await handleSnapshots(cfg, db, item, count)
-      : { ok: false, message: "Unknown command" };
-    if (result.ok) {
-      await interaction.reply({ embeds: result.embeds.map((e) => new EmbedBuilder(e)), ephemeral: true });
-    } else {
-      await interaction.reply({ embeds: [new EmbedBuilder(errorEmbed(result.message))], ephemeral: true });
+    try {
+      if (isOwnerCommand(name) && !cfg.ownerIds.has(interaction.user.id)) {
+        const denied = interaction.reply({ content: "No permission — this command is owner-only.", ephemeral: true }) as Promise<unknown>;
+        denied.catch((err: unknown) => console.error(`discord: reply failed for ${name}:`, err));
+        await denied;
+        return;
+      }
+      const opts = interaction.options;
+      const item = opts.getString("item") ?? "";
+      const count = opts.getInteger("count");
+      const limit = opts.getInteger("limit");
+      const result: HandlerResult =
+        name === "price" ? await handlePrice(cfg, item)
+        : name === "price-change" ? await handlePriceChanges(cfg, db, item, count)
+        : name === "listings" ? await handleListings(cfg, db, item, limit)
+        : name === "snapshot" ? await handleSnapshots(cfg, db, item, count)
+        : { ok: false, message: "Unknown command" };
+      const payload = result.ok
+        ? { embeds: result.embeds.map((e) => new EmbedBuilder(e)), ephemeral: true }
+        : { embeds: [new EmbedBuilder(errorEmbed(result.message))], ephemeral: true };
+      const reply = interaction.reply(payload) as Promise<unknown>;
+      reply.catch((err: unknown) => console.error(`discord: reply failed for ${name}:`, err));
+      await reply;
+    } catch (err) {
+      console.error(`discord: interaction handler error for ${name}:`, err);
     }
   });
+
+  client.on(Events.Error, (err) => console.error("discord: client error:", err));
+  client.on(Events.Warn, (warn) => console.warn("discord: client warning:", warn));
 
   await client.login(cfg.discordToken);
   return {
