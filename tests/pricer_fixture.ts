@@ -116,7 +116,11 @@ export async function startFakePricer(): Promise<{ port: number; shutdown(): Pro
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/items-bulk") {
       const body = (await req.json()) as string[];
-      if (body.includes("fail;6")) return Response.json({ detail: "boom" }, { status: 500 });
+      if (body.includes("fail;6")) {
+        // A plausible server-side error body: internal path + stack. Must
+        // never reach Discord (status-only error, then path sanitization).
+        return Response.json({ detail: "boom at /home/sachin/pricer-v3/data/pricer.duckdb: SqlError" }, { status: 500 });
+      }
       if (body.includes("5021;6")) return Response.json([KEY_DTO_FIXTURE]);
       return Response.json(body.includes("261;6") ? [DTO_FIXTURE] : []);
     }
@@ -128,7 +132,12 @@ export async function startFakePricer(): Promise<{ port: number; shutdown(): Pro
     }
     if (req.method === "GET" && url.pathname === "/snapshots") {
       const name = url.searchParams.get("name") ?? "";
-      if (name === "boom;6") return Response.json({ detail: "boom" }, { status: 500 });
+      if (name === "boom;6") {
+        return Response.json(
+          { detail: "boom at /home/sachin/pricer-v3/data/pricer.duckdb" },
+          { status: 500 },
+        );
+      }
       const count = Number(url.searchParams.get("count") ?? 10);
       const rows = name === "Mann Co. Cap" ? SNAPSHOT_ROWS_FIXTURE : [];
       return Response.json({ snapshots: rows.slice(0, count) });

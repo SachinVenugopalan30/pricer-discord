@@ -143,3 +143,21 @@ export function errorEmbed(message: string): EmbedData {
 export function infoEmbed(title: string, message: string): EmbedData {
   return { color: COLOR_BLUE, title, description: message, fields: [] };
 }
+
+/** Normalize an unknown thrown value to a message string. */
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? (e.message || String(e)) : String(e);
+}
+
+/** Strip filesystem paths (absolute POSIX and Windows drive-letter forms)
+ *  from an error string before it reaches a Discord embed. A leaked path can
+ *  reveal the host username and deployment layout (the original DuckDB-lock
+ *  crash did exactly that: "/home/sachin/pricer-v3/data/pricer.duckdb").
+ *  URLs are left intact: "http://host/..." has no path-initial slash that the
+ *  regex matches (scheme slashes are followed by a non-class char). */
+export function sanitizeErrorMessage(msg: string): string {
+  // POSIX absolute paths: /seg/seg[/seg...]  ("/home/sachin/.deno/bin/deno")
+  const posix = msg.replace(/\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+/g, "<path>");
+  // Windows absolute paths: C:\Users\sachin\...
+  return posix.replace(/[A-Za-z]:\\(?:[^"'\s])+/g, "<path>").trim();
+}

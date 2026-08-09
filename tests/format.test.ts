@@ -1,6 +1,6 @@
 // tests/format.test.ts
 import { assertEquals } from "jsr:@std/assert/equals";
-import { errorEmbed, formatMetal, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, snapshotsEmbed } from "../src/format.ts";
+import { errorEmbed, errorMessage, formatMetal, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, sanitizeErrorMessage, snapshotsEmbed } from "../src/format.ts";
 import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "../src/api.ts";
 import type { PricedItem } from "../src/pricer.ts";
 
@@ -155,4 +155,33 @@ Deno.test("infoEmbed is blue with title and message", () => {
   assertEquals(e.color, 0x5865f2);
   assertEquals(e.title, "Title");
   assertEquals(e.description, "msg");
+});
+
+Deno.test("errorMessage normalizes unknown thrown values", () => {
+  assertEquals(errorMessage(new Error("boom")), "boom");
+  assertEquals(errorMessage("raw string"), "raw string");
+  assertEquals(errorMessage(42), "42");
+});
+
+Deno.test("sanitizeErrorMessage strips absolute paths, keeps URLs and prose", () => {
+  // The original DuckDB-lock crash leaked the host layout + username through
+  // an error string that went verbatim into the embed.
+  const duck = 'IO Error: Could not set lock on file "/home/sachin/pricer-v3/data/pricer.duckdb": Conflicting lock is held in /home/sachin/.deno/bin/deno (PID 2702002).';
+  const cleaned = sanitizeErrorMessage(duck);
+  assertEquals(cleaned.includes("/home/sachin"), false, "no username-bearing path");
+  assertEquals(cleaned.includes("pricer-v3"), false, "no project path");
+  assertEquals(cleaned.includes("<path>"), true, "path replaced by marker");
+  assertEquals(cleaned.includes("PID 2702002"), true, "prose survives");
+
+  // Windows absolute path.
+  const win = sanitizeErrorMessage("open C:\\Users\\sachin\\AppData\\Local\\duckdb failed");
+  assertEquals(win.includes("sachin"), false);
+  assertEquals(win.includes("<path>"), true);
+
+  // URLs are not paths — they stay intact (they carry no host-local info).
+  const url = sanitizeErrorMessage("fetch http://127.0.0.1:8000/snapshots failed");
+  assertEquals(url, "fetch http://127.0.0.1:8000/snapshots failed");
+
+  // Plain error text passes through untouched.
+  assertEquals(sanitizeErrorMessage("pricer API responded 500"), "pricer API responded 500");
 });

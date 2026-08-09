@@ -1,5 +1,6 @@
 // tests/api.test.ts
 import { assertEquals } from "jsr:@std/assert/equals";
+import { assertRejects } from "jsr:@std/assert/rejects";
 import { PricerApi } from "../src/api.ts";
 import { startFakePricer } from "./pricer_fixture.ts";
 
@@ -32,6 +33,25 @@ Deno.test("api reads listings, snapshots, and price changes over HTTP", async ()
 
     assertEquals(await api.queryListings("No Such Item"), []);
     assertEquals(await api.querySnapshots("No Such Item", 5), []);
+  } finally {
+    await fake.shutdown();
+  }
+});
+
+Deno.test("api never surfaces server response bodies on error", async () => {
+  // A 500 whose json body carries an internal path must reject with only the
+  // status — the body is never read, so the username/layout cannot leak.
+  const fake = await startFakePricer();
+  try {
+    const api = new PricerApi(`http://127.0.0.1:${fake.port}`);
+    await assertRejects(
+      () => api.querySnapshots("boom;6", 5),
+      Error,
+      "pricer API responded 500",
+    );
+    const err = await api.querySnapshots("boom;6", 5).catch((e: unknown) => e);
+    assertEquals(String((err as Error).message).includes("/home/sachin"), false);
+    assertEquals(String((err as Error).message).includes("pricer.duckdb"), false);
   } finally {
     await fake.shutdown();
   }

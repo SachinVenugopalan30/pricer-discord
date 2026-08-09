@@ -106,3 +106,26 @@ Deno.test("handlers surface pricer API errors as a Pricer API error message", as
   assertEquals(r.ok, false);
   if (!r.ok) assertEquals(r.message.startsWith("Pricer API error:"), true, r.message);
 });
+
+Deno.test("handler error embeds never contain internal paths", async () => {
+  // A resolvable item against a pricer that 500s with a path-laden body: the
+  // embed must show only the sanitized message, never /home/<user>/... paths.
+  const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, () =>
+    Response.json(
+      { detail: "SqlError: /home/sachin/.deno/bin/deno could not open /home/sachin/pricer-v3/data/pricer.duckdb" },
+      { status: 500 },
+    ));
+  const port = server.addr.port;
+  try {
+    const api = new PricerApi(`http://127.0.0.1:${port}`);
+    const r = await handleSnapshots(cfg, api, "Mann Co. Cap", 5);
+    assertEquals(r.ok, false);
+    if (!r.ok) {
+      assertEquals(r.message.includes("/home/sachin"), false, r.message);
+      assertEquals(r.message.includes("pricer-v3"), false, r.message);
+      assertEquals(r.message.includes("pricer API responded 500"), true, r.message);
+    }
+  } finally {
+    await server.shutdown();
+  }
+});

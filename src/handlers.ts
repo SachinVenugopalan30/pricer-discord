@@ -2,7 +2,7 @@
 import type { BotConfig } from "./config.ts";
 import { HISTORY_COUNT_MAX, LISTINGS_LIMIT_MAX, SNAPSHOT_COUNT_MAX } from "./config.ts";
 import type { PricerApi } from "./api.ts";
-import { historyEmbed, infoEmbed, listingsEmbed, priceEmbed, snapshotsEmbed, type EmbedData } from "./format.ts";
+import { errorMessage, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, sanitizeErrorMessage, snapshotsEmbed, type EmbedData } from "./format.ts";
 import { fetchPrice } from "./pricer.ts";
 import { isSkuLike, nameToSku, skuToName } from "./schema.ts";
 
@@ -51,7 +51,7 @@ export async function handlePrice(cfg: BotConfig, itemInput: string): Promise<Ha
     if (item === null) return { ok: false, message: `No price published yet for ${itemInput}` };
     return { ok: true, embeds: [priceEmbed(item)] };
   } catch (e) {
-    return { ok: false, message: `Pricer API error: ${(e as Error).message}` };
+    return { ok: false, message: `Pricer API error: ${sanitizeErrorMessage(errorMessage(e))}` };
   }
 }
 
@@ -70,7 +70,7 @@ export async function handleListings(
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Listings · ${itemName}`, "No listings in the current snapshot.")] };
     return { ok: true, embeds: [listingsEmbed(itemName, rows, limit, await getKeyScrap(cfg))] };
   } catch (e) {
-    return { ok: false, message: `Pricer API error: ${(e as Error).message}` };
+    return { ok: false, message: `Pricer API error: ${sanitizeErrorMessage(errorMessage(e))}` };
   }
 }
 
@@ -89,7 +89,7 @@ export async function handleSnapshots(
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Snapshots · ${itemName}`, "No snapshots recorded yet (only pricelist items get snapshots).")] };
     return { ok: true, embeds: [snapshotsEmbed(itemName, rows, count)] };
   } catch (e) {
-    return { ok: false, message: `Pricer API error: ${(e as Error).message}` };
+    return { ok: false, message: `Pricer API error: ${sanitizeErrorMessage(errorMessage(e))}` };
   }
 }
 
@@ -108,6 +108,6 @@ export async function handlePriceChanges(
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Price changes · ${itemName}`, "No price changes recorded yet.")] };
     return { ok: true, embeds: [historyEmbed(itemName, rows, count)] };
   } catch (e) {
-    return { ok: false, message: `Pricer API error: ${(e as Error).message}` };
+    return { ok: false, message: `Pricer API error: ${sanitizeErrorMessage(errorMessage(e))}` };
   }
 }
