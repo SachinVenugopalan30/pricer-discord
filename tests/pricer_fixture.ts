@@ -35,6 +35,7 @@ export async function startFakePricer(): Promise<{ port: number; shutdown(): Pro
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/items-bulk") {
       const body = (await req.json()) as string[];
+      if (body.includes("fail;6")) return Response.json({ detail: "boom" }, { status: 500 });
       return Response.json(body.includes("261;6") ? [DTO_FIXTURE] : []);
     }
     return Response.json({ detail: "Not Found" }, { status: 404 });

@@ -30,3 +30,16 @@ Deno.test("fetchPrice returns null when the pricer has no price", async () => {
 Deno.test("fetchPrice throws on API failure", async () => {
   await assertRejects(() => fetchPrice("http://127.0.0.1:1", "261;6"));
 });
+
+Deno.test("fetchPrice rejects with status on a non-ok response", async () => {
+  const fake = await startFakePricer();
+  try {
+    await assertRejects(
+      () => fetchPrice(`http://127.0.0.1:${fake.port}`, "fail;6"),
+      Error,
+      "pricer API responded 500",
+    );
+  } finally {
+    await fake.shutdown();
+  }
+});
