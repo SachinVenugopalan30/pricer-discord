@@ -20,10 +20,26 @@ export function formatMetal(keys: number, metal: number): string {
 
 // Explicit UTC components (year included, no locale offsets, no fragile
 // substring slicing).
+const p2 = (n: number): string => String(n).padStart(2, "0");
 const fmtTs = (sec: number): string => {
   const d = new Date(sec * 1000);
-  const p = (n: number): string => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+};
+// Local wall-clock time + the runner's timezone abbreviation ("CEST",
+// "GMT+2", …). Used only for the runner-relative "local" readout; never for
+// data ordering (all comparisons stay on the epoch seconds / UTC).
+const fmtLocalTs = (sec: number): string => {
+  const d = new Date(sec * 1000);
+  let tz = "";
+  try {
+    tz = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" })
+      .formatToParts(d)
+      .find((part) => part.type === "timeZoneName")?.value ?? "";
+  } catch {
+    tz = "";
+  }
+  const hhmm = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  return tz === "" ? hhmm : `${hhmm} ${tz}`;
 };
 
 export function priceEmbed(item: PricedItem): EmbedData {
@@ -54,7 +70,7 @@ export function priceEmbed(item: PricedItem): EmbedData {
   return {
     color: COLOR_GREEN,
     title: `${item.name} (${item.sku})`,
-    description: `Published ${fmtTs(item.time)} UTC`,
+    description: `Published ${fmtTs(item.time)} UTC (${fmtLocalTs(item.time)} local)`,
     fields,
     footer: { text: "v3-pricer · read-only" },
   };

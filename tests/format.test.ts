@@ -26,6 +26,11 @@ Deno.test("priceEmbed breaks the DTO into fields", () => {
   assertEquals(supportField?.value, "B:yes / S:yes");
   const guardMove = e.fields.find((f) => f.name === "Guard move");
   assertEquals(guardMove?.value, "buy +1.0% / sell +2.0%");
+  // 1786237187 = 2026-08-09 00:59:47 UTC. Both readouts must be present; the
+  // local one depends on the runner's TZ, so it is verified structurally.
+  assertEquals(e.description?.startsWith("Published 2026-08-09 00:59 UTC"), true, e.description ?? "");
+  assertEquals(e.description?.includes(" local)"), true, e.description ?? "");
+  assertEquals(e.description?.includes("2026-08-09"), true, e.description ?? "");
 });
 
 Deno.test("listingsEmbed shows counts and per-side top rows", () => {
