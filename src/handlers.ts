@@ -15,6 +15,25 @@ const clamp = (v: number | null | undefined, def: number, max: number): number =
   return Math.max(1, Math.min(n, max));
 };
 
+// Scrap value of one key (the metal-only sell is the norm), used to order keyed
+// listings by full refined value. Cached briefly so each listings command
+// doesn't pay a pricer round-trip; 0 on failure → metal-only ordering.
+const KEY_SCRAP_TTL_MS = 60_000;
+let cachedKeyScrap = 0;
+let cachedKeyScrapAt = 0;
+
+async function getKeyScrap(cfg: BotConfig): Promise<number> {
+  if (Date.now() - cachedKeyScrapAt < KEY_SCRAP_TTL_MS) return cachedKeyScrap;
+  try {
+    const key = await fetchPrice(cfg.pricerApiUrl, "5021;6");
+    cachedKeyScrap = key ? Math.round(key.sell.metal * 9) : 0;
+  } catch {
+    cachedKeyScrap = 0; // key price unavailable → metal-only ordering (documented fallback)
+  }
+  cachedKeyScrapAt = Date.now();
+  return cachedKeyScrap;
+}
+
 /** Input may be a name or an SKU; returns the SKU or null. */
 export function resolveItemInput(input: string): string | null {
   const trimmed = input.trim();
@@ -49,17 +68,7 @@ export async function handleListings(
   try {
     const rows = await db.queryListings(itemName);
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Listings · ${itemName}`, "No listings in the current snapshot.")] };
-    // Fetch the key price so keyed listings order by full refined value (scrap
-    // conversion happens in the embed). A missing key price is a documented
-    // fallback to metal-only ordering — never a hard failure.
-    let keyMetalScrap = 0;
-    try {
-      const key = await fetchPrice(cfg.pricerApiUrl, "5021;6");
-      if (key) keyMetalScrap = Math.round(key.sell.metal * 9) + key.sell.keys * Math.round(key.sell.metal * 9);
-    } catch {
-      keyMetalScrap = 0; // key price unavailable → metal-only ordering (documented fallback)
-    }
-    return { ok: true, embeds: [listingsEmbed(itemName, rows, limit, keyMetalScrap)] };
+    return { ok: true, embeds: [listingsEmbed(itemName, rows, limit, await getKeyScrap(cfg))] };
   } catch (e) {
     return { ok: false, message: `Database error: ${(e as Error).message}` };
   }
