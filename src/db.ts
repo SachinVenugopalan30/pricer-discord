@@ -36,7 +36,7 @@ export interface PriceChangeRowDb {
   timestamp: number;
 }
 
-const num = (v: unknown): number => (typeof v === "bigint" ? Number(v) : Number(v));
+const num = (v: unknown): number => Number(v);
 const bool = (v: unknown): boolean => v === true || v === 1;
 
 /** Read-only view over the pricer's DuckDB. Reopens automatically if the
@@ -57,16 +57,33 @@ export class PricerDb {
     return this.#conn;
   }
 
+  async #run<T>(conn: DuckDBConnection, sql: string, params: DuckDBValue[]): Promise<T[]> {
+    const res = await conn.run(sql, params);
+    return (await res.getRowObjectsJS()) as unknown as T[];
+  }
+
+  /** True when the connection still answers; a dead handle signals a pricer
+   *  checkpoint/stale connection rather than a genuine query error. */
+  async #probe(conn: DuckDBConnection): Promise<boolean> {
+    try {
+      await conn.run("SELECT 1");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async #query<T>(sql: string, params: DuckDBValue[]): Promise<T[]> {
     const conn = await this.#connect();
     try {
-      const res = await conn.run(sql, params);
-      return (await res.getRowObjectsJS()) as unknown as T[];
-    } catch (e) {
+      return await this.#run<T>(conn, sql, params);
+    } catch (err) {
+      // Only reopen on a connection-level failure. If the connection is still
+      // healthy, this was a genuine query error — rethrow it, don't mask it.
+      if (await this.#probe(conn)) throw err;
       await this.#close();
-      const conn2 = await this.#connect();
-      const res = await conn2.run(sql, params);
-      return (await res.getRowObjectsJS()) as unknown as T[];
+      const fresh = await this.#connect();
+      return await this.#run<T>(fresh, sql, params);
     }
   }
 
