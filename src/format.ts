@@ -107,7 +107,7 @@ export function listingsEmbed(itemName: string, rows: ListingRow[], limit: numbe
   const buys = rows.filter((r) => r.intent === "buy")
     .sort((a, b) => scrap(b.keys, b.metal, keyMetalScrap) - scrap(a.keys, a.metal, keyMetalScrap));
   const line = (r: ListingRow): string =>
-    `\`${formatMetal(r.keys, r.metal)}\` · ${r.steamid.slice(-8)} · bumped ${fmtTs(r.bumpedAt)}`;
+    `\`${formatMetal(r.keys, r.metal)}\` · ${r.steamid} · bumped ${fmtTs(r.bumpedAt)}`;
   const spread = sells.length > 0 && buys.length > 0
     ? (scrap(sells[0].keys, sells[0].metal, keyMetalScrap) - scrap(buys[0].keys, buys[0].metal, keyMetalScrap)) / 9
     : null;

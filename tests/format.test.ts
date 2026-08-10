@@ -42,6 +42,8 @@ Deno.test("listingsEmbed shows counts and per-side top rows", () => {
   const e = listingsEmbed("X", rows, 5);
   const sell = e.fields.find((f) => f.name === "Sell (2)");
   assertEquals(sell?.value.includes("1k + 1.55 ref"), true);
+  // The full 17-digit steamid, not a truncated suffix.
+  assertEquals(sell?.value.includes("765611980000000001"), true);
   const buy = e.fields.find((f) => f.name === "Buy (1)");
   assertEquals(buy?.value.includes("1k + 0.55 ref"), true);
   assertEquals(e.fields.some((f) => f.name === "Spread"), true);
