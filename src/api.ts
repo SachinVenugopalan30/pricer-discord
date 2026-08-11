@@ -41,6 +41,18 @@ export interface PriceChangeRowDb {
   timestamp: number;
 }
 
+export interface SyncResult {
+  items: number;
+  fetched: number;
+  replaced: number;
+  kept: number;
+  apiErrors: number;
+  rateLimited: number;
+  filteredOut: number;
+  passed: number;
+  deleted: number;
+}
+
 const num = (v: unknown): number => Number(v);
 const bool = (v: unknown): boolean => v === true || v === 1;
 
@@ -110,5 +122,20 @@ export class PricerApi {
       sellWasCut: bool(r.sell_was_cut),
       timestamp: num(r.timestamp),
     }));
+  }
+
+  async syncItem(itemName: string): Promise<SyncResult> {
+    const res = await fetch(`${this.#baseUrl}/sync?name=${encodeURIComponent(itemName)}`, {
+      method: "POST",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`pricer API responded ${res.status}`);
+    const d = (await res.json()) as Record<string, unknown>;
+    const n = (k: string): number => (typeof d[k] === "number" ? (d[k] as number) : 0);
+    return {
+      items: n("items"), fetched: n("fetched"), replaced: n("replaced"),
+      kept: n("kept"), apiErrors: n("apiErrors"), rateLimited: n("rateLimited"),
+      filteredOut: n("filteredOut"), passed: n("passed"), deleted: n("deleted"),
+    };
   }
 }
