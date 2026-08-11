@@ -2,8 +2,8 @@
 import type { BotConfig } from "./config.ts";
 import { HISTORY_COUNT_MAX, LISTINGS_LIMIT_MAX, SNAPSHOT_COUNT_MAX } from "./config.ts";
 import type { PricerApi } from "./api.ts";
-import { errorMessage, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, sanitizeErrorMessage, snapshotsEmbed, type EmbedData } from "./format.ts";
-import { fetchPrice } from "./pricer.ts";
+import { errorMessage, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, sanitizeErrorMessage, snapshotsEmbed, syncEmbed, type EmbedData } from "./format.ts";
+import { fetchPrice, type PricedItem } from "./pricer.ts";
 import { isSkuLike, nameToSku, skuToName } from "./schema.ts";
 
 export type HandlerResult =
@@ -107,6 +107,28 @@ export async function handlePriceChanges(
     const rows = await api.queryPriceChanges(itemName, count);
     if (rows.length === 0) return { ok: true, embeds: [infoEmbed(`Price changes · ${itemName}`, "No price changes recorded yet.")] };
     return { ok: true, embeds: [historyEmbed(itemName, rows, count)] };
+  } catch (e) {
+    return { ok: false, message: `Pricer API error: ${sanitizeErrorMessage(errorMessage(e))}` };
+  }
+}
+
+export async function handleSync(
+  cfg: BotConfig,
+  api: PricerApi,
+  itemInput: string,
+): Promise<HandlerResult> {
+  const sku = resolveItemInput(itemInput);
+  if (sku === null) return { ok: false, message: "Item not found" };
+  const itemName = skuToName(sku) ?? itemInput;
+  try {
+    const counters = await api.syncItem(itemName);
+    let price: PricedItem | null = null;
+    try {
+      price = await fetchPrice(cfg.pricerApiUrl, sku);
+    } catch {
+      price = null; // sync succeeded; the updated-price re-fetch is best-effort
+    }
+    return { ok: true, embeds: [syncEmbed(itemName, counters, price)] };
   } catch (e) {
     return { ok: false, message: `Pricer API error: ${sanitizeErrorMessage(errorMessage(e))}` };
   }

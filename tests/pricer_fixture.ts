@@ -148,6 +148,19 @@ export async function startFakePricer(): Promise<{ port: number; shutdown(): Pro
       const rows = name === "Mann Co. Cap" ? PRICE_CHANGE_ROWS_FIXTURE : [];
       return Response.json({ changes: rows.slice(0, count) });
     }
+    if (req.method === "POST" && url.pathname === "/sync") {
+      const name = url.searchParams.get("name") ?? "";
+      if (name.includes("fail")) {
+        return Response.json(
+          { detail: "boom at /home/sachin/pricer-v3/data/pricer.duckdb" },
+          { status: 500 },
+        );
+      }
+      return Response.json({
+        item: name, items: 1, fetched: 10, replaced: 8, kept: 2,
+        deleted: 0, apiErrors: 0, rateLimited: 0, filteredOut: 1, passed: 9,
+      });
+    }
     return Response.json({ detail: "Not Found" }, { status: 404 });
   });
   return {

@@ -1,7 +1,7 @@
 // tests/handlers.test.ts
 import { assertEquals } from "jsr:@std/assert/equals";
 import { loadConfig } from "../src/config.ts";
-import { handleListings, handlePrice, handlePriceChanges, handleSnapshots } from "../src/handlers.ts";
+import { handleListings, handlePrice, handlePriceChanges, handleSnapshots, handleSync } from "../src/handlers.ts";
 import { startFakePricer } from "./pricer_fixture.ts";
 import { PricerApi } from "../src/api.ts";
 
@@ -103,6 +103,47 @@ Deno.test("handlers surface pricer API errors as a Pricer API error message", as
   await dead.shutdown();
   const api = new PricerApi(`http://127.0.0.1:${deadPort}`);
   const r = await handleListings(cfg, api, "Mann Co. Cap", 5);
+  assertEquals(r.ok, false);
+  if (!r.ok) assertEquals(r.message.startsWith("Pricer API error:"), true, r.message);
+});
+
+Deno.test("sync returns counters and updated price for a real item", async () => {
+  const fake = await startFakePricer();
+  try {
+    const api = new PricerApi(`http://127.0.0.1:${fake.port}`);
+    const r = await handleSync({ ...cfg, pricerApiUrl: `http://127.0.0.1:${fake.port}` }, api, "Mann Co. Cap");
+    assertEquals(r.ok, true);
+    if (r.ok) {
+      assertEquals(r.embeds[0].title, "Sync · Mann Co. Cap");
+      assertEquals(r.embeds[0].description?.includes("Updated price"), true);
+      assertEquals(
+        r.embeds[0].fields.some((f) => f.name === "Replaced" && f.value === "8"),
+        true,
+      );
+    }
+  } finally {
+    await fake.shutdown();
+  }
+});
+
+Deno.test("sync returns not-found for unknown items", async () => {
+  const fake = await startFakePricer();
+  try {
+    const api = new PricerApi(`http://127.0.0.1:${fake.port}`);
+    const r = await handleSync(cfg, api, "zzz not real zzz");
+    assertEquals(r.ok, false);
+    if (!r.ok) assertEquals(r.message, "Item not found");
+  } finally {
+    await fake.shutdown();
+  }
+});
+
+Deno.test("sync surfaces pricer API errors as a Pricer API error message", async () => {
+  const dead = Deno.serve({ port: 0, hostname: "127.0.0.1" }, () => new Response("", { status: 500 }));
+  const deadPort = dead.addr.port;
+  await dead.shutdown();
+  const api = new PricerApi(`http://127.0.0.1:${deadPort}`);
+  const r = await handleSync(cfg, api, "Mann Co. Cap");
   assertEquals(r.ok, false);
   if (!r.ok) assertEquals(r.message.startsWith("Pricer API error:"), true, r.message);
 });
