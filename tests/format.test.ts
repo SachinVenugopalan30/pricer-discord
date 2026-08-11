@@ -1,6 +1,6 @@
 // tests/format.test.ts
 import { assertEquals } from "jsr:@std/assert/equals";
-import { errorEmbed, errorMessage, formatMetal, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, sanitizeErrorMessage, snapshotsEmbed } from "../src/format.ts";
+import { errorEmbed, errorMessage, formatMetal, historyEmbed, infoEmbed, listingsEmbed, priceEmbed, sanitizeErrorMessage, snapshotsEmbed, syncEmbed } from "../src/format.ts";
 import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "../src/api.ts";
 import type { PricedItem } from "../src/pricer.ts";
 
@@ -191,4 +191,28 @@ Deno.test("sanitizeErrorMessage strips absolute paths, keeps URLs and prose", ()
 
   // Plain error text passes through untouched.
   assertEquals(sanitizeErrorMessage("pricer API responded 500"), "pricer API responded 500");
+});
+
+Deno.test("syncEmbed shows counters and updated price", () => {
+  const counters = {
+    items: 1, fetched: 10, replaced: 8, kept: 2, deleted: 0,
+    apiErrors: 0, rateLimited: 0, filteredOut: 1, passed: 9,
+  };
+  const price = { name: "Mann Co. Cap", sku: "261;6", buy: { keys: 1, metal: 5.55 }, sell: { keys: 2, metal: 0 }, time: 0, meta: null };
+  const e = syncEmbed("Mann Co. Cap", counters, price);
+  assertEquals(e.title, "Sync · Mann Co. Cap");
+  assertEquals(e.description?.includes("Updated price"), true);
+  assertEquals(e.description?.includes("1k + 5.55"), true);
+  assertEquals(e.fields.some((f) => f.name === "Replaced" && f.value === "8"), true);
+  assertEquals(e.color, 0x57f287); // green, no errors
+});
+
+Deno.test("syncEmbed is red and notes missing price on apiErrors", () => {
+  const counters = {
+    items: 0, fetched: 0, replaced: 0, kept: 0, deleted: 0,
+    apiErrors: 2, rateLimited: 0, filteredOut: 0, passed: 0,
+  };
+  const e = syncEmbed("Mann Co. Cap", counters, null);
+  assertEquals(e.color, 0xed4245); // red
+  assertEquals(e.description?.includes("unavailable"), true);
 });

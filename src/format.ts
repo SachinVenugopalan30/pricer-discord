@@ -1,5 +1,5 @@
 // src/format.ts
-import type { ListingRow, PriceChangeRowDb, SnapshotRowDb } from "./api.ts";
+import type { ListingRow, PriceChangeRowDb, SnapshotRowDb, SyncResult } from "./api.ts";
 import type { PricedItem } from "./pricer.ts";
 
 export interface EmbedData {
@@ -176,4 +176,27 @@ export function sanitizeErrorMessage(msg: string): string {
   const posix = msg.replace(/\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+/g, "<path>");
   // Windows absolute paths: C:\Users\sachin\...
   return posix.replace(/[A-Za-z]:\\(?:[^"'\s])+/g, "<path>").trim();
+}
+
+export function syncEmbed(name: string, counters: SyncResult, price: PricedItem | null): EmbedData {
+  const fields: EmbedData["fields"] = [
+    { name: "Fetched", value: String(counters.fetched), inline: true },
+    { name: "Replaced", value: String(counters.replaced), inline: true },
+    { name: "Kept", value: String(counters.kept), inline: true },
+    { name: "Deleted", value: String(counters.deleted), inline: true },
+    { name: "Filtered", value: String(counters.filteredOut), inline: true },
+    { name: "Passed", value: String(counters.passed), inline: true },
+    { name: "API errors", value: String(counters.apiErrors), inline: true },
+    { name: "Rate limited", value: String(counters.rateLimited), inline: true },
+  ];
+  const description = price
+    ? `Updated price: ${formatMetal(price.buy.keys, price.buy.metal)} buy / ${formatMetal(price.sell.keys, price.sell.metal)} sell`
+    : "Sync complete — updated price unavailable (pricer read error).";
+  return {
+    color: counters.apiErrors > 0 || counters.rateLimited > 0 ? COLOR_RED : COLOR_GREEN,
+    title: `Sync · ${name}`,
+    description,
+    fields,
+    footer: { text: "v3-pricer · manual sync" },
+  };
 }
