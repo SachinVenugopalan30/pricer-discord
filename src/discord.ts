@@ -15,11 +15,11 @@ import {
   handlePrice,
   handlePriceChanges,
   handleSnapshots,
+  handleSync,
   type HandlerResult,
 } from "./handlers.ts";
 import type { PricerApi } from "./api.ts";
-
-const OWNER_ONLY: Record<string, true> = { "price": true, "price-change": true };
+const OWNER_ONLY: Record<string, true> = { "price": true, "price-change": true, "sync": true };
 
 /** True when the command is restricted to the configured owners. */
 export function isOwnerCommand(name: string): boolean {
@@ -53,6 +53,10 @@ export async function registerCommands(cfg: BotConfig): Promise<void> {
       .setDescription("6-hourly snapshot history for an item")
       .addStringOption((o) => o.setName("item").setDescription("Item name or SKU").setRequired(true))
       .addIntegerOption((o) => o.setName("count").setDescription("How many (default 10, max 50)").setMinValue(1).setMaxValue(50)),
+    new SlashCommandBuilder()
+      .setName("sync")
+      .setDescription("On-demand re-sync of one item's listings from the classifieds API (owner-only)")
+      .addStringOption((o) => o.setName("item").setDescription("Item name or SKU").setRequired(true)),
   ];
   await rest.put(Routes.applicationGuildCommands(cfg.discordClientId, cfg.discordGuildId), {
     body: commands.map((c) => c.toJSON()),
@@ -84,6 +88,7 @@ export async function createAndLogin(cfg: BotConfig, api: PricerApi): Promise<{ 
         : name === "price-change" ? await handlePriceChanges(cfg, api, item, count)
         : name === "listings" ? await handleListings(cfg, api, item, limit)
         : name === "snapshot" ? await handleSnapshots(cfg, api, item, count)
+        : name === "sync" ? await handleSync(cfg, api, item)
         : { ok: false, message: "Unknown command" };
       const payload = result.ok
         ? { embeds: result.embeds.map((e) => new EmbedBuilder(e)) }
